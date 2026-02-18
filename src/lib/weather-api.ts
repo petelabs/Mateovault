@@ -1,4 +1,3 @@
-
 export interface WeatherData {
   current: {
     temp: number;
@@ -9,6 +8,8 @@ export interface WeatherData {
     sunrise: string;
     sunset: string;
     isDay: boolean;
+    uvIndex: number;
+    visibility: number;
   };
   hourly: {
     time: string[];
@@ -50,7 +51,7 @@ export const getWeatherCodeLabel = (code: number): string => {
 };
 
 export const fetchWeather = async (lat: number, lon: number, locationName: string): Promise<WeatherData> => {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=7`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,uv_index,visibility&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=7`;
   
   const response = await fetch(url);
   if (!response.ok) throw new Error('Failed to fetch weather data');
@@ -64,6 +65,8 @@ export const fetchWeather = async (lat: number, lon: number, locationName: strin
       windSpeed: data.current.wind_speed_10m,
       weatherCode: data.current.weather_code,
       isDay: data.current.is_day === 1,
+      uvIndex: data.current.uv_index,
+      visibility: data.current.visibility / 1000, // convert to km
       sunrise: data.daily.sunrise[0],
       sunset: data.daily.sunset[0],
     },
