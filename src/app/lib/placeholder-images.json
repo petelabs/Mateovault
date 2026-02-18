@@ -1,0 +1,11 @@
+
+{
+  "placeholderImages": [
+    {
+      "id": "weather-bg",
+      "description": "Abstract sky background",
+      "imageUrl": "https://picsum.photos/seed/weather1/1200/800",
+      "imageHint": "sky clouds"
+    }
+  ]
+}

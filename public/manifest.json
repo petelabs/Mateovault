@@ -1,0 +1,22 @@
+
+{
+  "name": "WeatherWise",
+  "short_name": "WeatherWise",
+  "description": "Daily Weather Tracker PWA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#E0F7FA",
+  "theme_color": "#29ABE2",
+  "icons": [
+    {
+      "src": "https://picsum.photos/seed/weather-icon-192/192/192",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://picsum.photos/seed/weather-icon-512/512/512",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
