@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, Sparkles, ShieldCheck, Eye, SunMedium, Navigation } from 'lucide-react';
+import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, Sparkles, ShieldCheck, Eye, SunMedium, Navigation, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { getWeatherSummary } from '@/ai/flows/weather-summary-flow';
 export default function WeatherDashboard() {
   const [data, setData] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [isCelsius, setIsCelsius] = useState(true);
@@ -28,6 +29,7 @@ export default function WeatherDashboard() {
 
   const handleFetch = useCallback(async (lat: number, lon: number, name: string) => {
     setLoading(true);
+    setError(false);
     setAiInsight(null);
     try {
       const weather = await fetchWeather(lat, lon, name);
@@ -52,9 +54,10 @@ export default function WeatherDashboard() {
       
       if (Math.random() > 0.98) setShowInterstitial(true);
     } catch (err) {
+      setError(true);
       toast({ 
         title: "Sync Error", 
-        description: "Meteovault could not reach the atmosphere sensors.", 
+        description: "Meteovault could not reach the atmospheric sensors.", 
         variant: "destructive" 
       });
     } finally {
@@ -86,14 +89,17 @@ export default function WeatherDashboard() {
   useEffect(() => {
     const saved = localStorage.getItem('lastWeather');
     if (saved) {
-      const { lat, lon, name } = JSON.parse(saved);
-      handleFetch(lat, lon, name);
+      try {
+        const { lat, lon, name } = JSON.parse(saved);
+        handleFetch(lat, lon, name);
+      } catch (e) {
+        detectLocation();
+      }
     } else {
       detectLocation();
     }
   }, [handleFetch, detectLocation]);
 
-  // Close suggestions when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (suggestionsRef.current && !suggestionsRef.current.contains(event.target as Node)) {
@@ -190,7 +196,7 @@ export default function WeatherDashboard() {
             size="icon" 
             className="rounded-full hover:bg-primary/10 h-11 w-11"
             onClick={() => {
-              if (data) handleFetch(data.current.temp, data.current.humidity, data.locationName); // Trigger refresh
+              if (data) handleFetch(data.coordinates.lat, data.coordinates.lon, data.locationName);
               else detectLocation();
             }}
           >
@@ -210,6 +216,13 @@ export default function WeatherDashboard() {
               ))}
             </div>
           </div>
+        ) : error && !data ? (
+          <Card className="rounded-[2.5rem] p-12 text-center flex flex-col items-center gap-4 bg-destructive/5 border-destructive/20">
+            <AlertCircle className="w-16 h-16 text-destructive opacity-50" />
+            <h2 className="text-2xl font-bold font-headline">Atmospheric Sensor Disconnect</h2>
+            <p className="text-muted-foreground max-w-sm">Meteovault failed to establish a secure link with the global weather grid. Please verify your connection or try again.</p>
+            <Button onClick={detectLocation} className="rounded-full px-8">Re-establish Link</Button>
+          </Card>
         ) : data && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* AI Insight Banner */}

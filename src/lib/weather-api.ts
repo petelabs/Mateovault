@@ -23,6 +23,10 @@ export interface WeatherData {
     weatherCode: number[];
   };
   locationName: string;
+  coordinates: {
+    lat: number;
+    lon: number;
+  };
 }
 
 export const getWeatherCodeLabel = (code: number): string => {
@@ -82,6 +86,7 @@ export const fetchWeather = async (lat: number, lon: number, locationName: strin
       weatherCode: data.daily.weather_code,
     },
     locationName,
+    coordinates: { lat, lon },
   };
 };
 
