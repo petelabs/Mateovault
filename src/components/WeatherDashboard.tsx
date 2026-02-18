@@ -1,13 +1,15 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, ShieldCheck, Eye, SunMedium, Navigation, AlertCircle } from 'lucide-react';
+import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, ShieldCheck, Eye, SunMedium, Navigation, AlertCircle, Activity } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { WeatherIcon } from './WeatherIcon';
 import { BannerAd, InterstitialAd } from './AdPlaceholder';
 import { SettingsDialog } from './SettingsDialog';
+import { ExternalWeatherWidget } from './ExternalWeatherWidget';
 import { fetchWeather, searchCities, WeatherData, getWeatherCodeLabel } from '@/lib/weather-api';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -31,19 +33,18 @@ export default function WeatherDashboard() {
       const weather = await fetchWeather(lat, lon, name);
       setData(weather);
       localStorage.setItem('lastWeather', JSON.stringify({ lat, lon, name }));
-      setLoading(false);
-      
-      // Rare surprise interstitial protocol
-      if (Math.random() > 0.98) setShowInterstitial(true);
     } catch (err) {
       console.error("Fetch error:", err);
       setError(true);
-      setLoading(false);
       toast({ 
         title: "Sync Error", 
         description: "Meteovault could not reach the atmospheric sensors. Check your connection.", 
         variant: "destructive" 
       });
+    } finally {
+      setLoading(false);
+      // Rare surprise interstitial protocol
+      if (Math.random() > 0.98) setShowInterstitial(true);
     }
   }, [toast]);
 
@@ -53,8 +54,10 @@ export default function WeatherDashboard() {
 
     // Watchdog timer: If Geolocation doesn't respond in 4s, fallback to default node
     const watchdog = setTimeout(() => {
-      console.warn("Geolocation timeout. Defaulting to New York node.");
-      handleFetch(40.7128, -74.0060, "New York");
+      if (loading && !data) {
+        console.warn("Geolocation timeout. Defaulting to New York node.");
+        handleFetch(40.7128, -74.0060, "New York");
+      }
     }, 4000);
 
     if (navigator.geolocation) {
@@ -66,11 +69,6 @@ export default function WeatherDashboard() {
         (error) => {
           clearTimeout(watchdog);
           console.warn("Geolocation denied:", error);
-          toast({
-            title: "Geolocation Sync Failed",
-            description: "Defaulting to New York node. Enable location for local intelligence.",
-            variant: "destructive"
-          });
           handleFetch(40.7128, -74.0060, "New York");
         },
         { timeout: 6000, enableHighAccuracy: false }
@@ -79,7 +77,7 @@ export default function WeatherDashboard() {
       clearTimeout(watchdog);
       handleFetch(40.7128, -74.0060, "New York");
     }
-  }, [handleFetch, toast]);
+  }, [handleFetch, loading, data]);
 
   useEffect(() => {
     const saved = localStorage.getItem('lastWeather');
@@ -125,14 +123,17 @@ export default function WeatherDashboard() {
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
       {showInterstitial && <InterstitialAd onClose={() => setShowInterstitial(false)} />}
       
-      <header className="flex flex-col md:flex-row gap-4 items-center justify-between">
+      <header className="flex flex-col md:flex-row gap-4 items-center justify-between mb-8">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center shadow-xl shadow-primary/20 rotate-3 transition-transform hover:rotate-0 cursor-pointer">
             <ShieldCheck className="text-primary-foreground w-7 h-7" />
           </div>
           <div>
             <h1 className="text-3xl font-bold font-headline text-primary tracking-tight leading-none">Meteovault</h1>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Atmospheric Intelligence</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1">
+              <Activity className="w-3 h-3 text-accent animate-pulse" />
+              Atmospheric Intelligence
+            </span>
           </div>
         </div>
         
@@ -202,6 +203,9 @@ export default function WeatherDashboard() {
       </header>
 
       <main className="space-y-6">
+        {/* Verified External Node - Shows up immediately */}
+        <ExternalWeatherWidget />
+
         {loading && !data ? (
           <div className="space-y-6 animate-pulse">
             <Skeleton className="h-[450px] w-full rounded-[2.5rem]" />
@@ -247,12 +251,12 @@ export default function WeatherDashboard() {
                     <div className="flex gap-5 justify-center mt-5">
                       <div className="flex flex-col">
                         <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Apparent</span>
-                        <span className="text-lg font-bold">{convertTemp(data.current.feelsLike)}</span>
+                        <span className="font-bold text-xl">{convertTemp(data.current.feelsLike)}</span>
                       </div>
                       <div className="w-px h-8 bg-muted/50 self-center" />
                       <div className="flex flex-col">
                         <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Wind Vector</span>
-                        <span className="text-lg font-bold">{data.current.windSpeed} <span className="text-xs">km/h</span></span>
+                        <span className="font-bold text-xl">{data.current.windSpeed} <span className="text-xs">km/h</span></span>
                       </div>
                     </div>
                   </div>
