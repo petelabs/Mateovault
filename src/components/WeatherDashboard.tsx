@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
-import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, Sparkles, ShieldCheck, Eye, SunMedium } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, Sparkles, ShieldCheck, Eye, SunMedium, Navigation } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ export default function WeatherDashboard() {
   const [aiInsight, setAiInsight] = useState<string | null>(null);
   const [insightLoading, setInsightLoading] = useState(false);
   const { toast } = useToast();
+  const suggestionsRef = useRef<HTMLDivElement>(null);
 
   const handleFetch = useCallback(async (lat: number, lon: number, name: string) => {
     setLoading(true);
@@ -33,7 +34,6 @@ export default function WeatherDashboard() {
       setData(weather);
       localStorage.setItem('lastWeather', JSON.stringify({ lat, lon, name }));
       
-      // Fetch AI Insight
       setInsightLoading(true);
       try {
         const summary = await getWeatherSummary({
@@ -52,12 +52,36 @@ export default function WeatherDashboard() {
       
       if (Math.random() > 0.98) setShowInterstitial(true);
     } catch (err) {
-      toast({ title: "Sync Error", description: "Meteovault could not reach the atmosphere sensors.", variant: "destructive" });
+      toast({ 
+        title: "Sync Error", 
+        description: "Meteovault could not reach the atmosphere sensors.", 
+        variant: "destructive" 
+      });
     } finally {
       setLoading(false);
       setInsightLoading(false);
     }
   }, [toast]);
+
+  const detectLocation = useCallback(() => {
+    if (navigator.geolocation) {
+      setLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => handleFetch(pos.coords.latitude, pos.coords.longitude, "Local Forecast"),
+        (error) => {
+          toast({
+            title: "Geolocation Denied",
+            description: "Defaulting to New York node. Please enable location for local sync.",
+            variant: "destructive"
+          });
+          handleFetch(40.7128, -74.0060, "New York");
+        },
+        { timeout: 10000 }
+      );
+    } else {
+      handleFetch(40.7128, -74.0060, "New York");
+    }
+  }, [handleFetch, toast]);
 
   useEffect(() => {
     const saved = localStorage.getItem('lastWeather');
@@ -65,16 +89,20 @@ export default function WeatherDashboard() {
       const { lat, lon, name } = JSON.parse(saved);
       handleFetch(lat, lon, name);
     } else {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => handleFetch(pos.coords.latitude, pos.coords.longitude, "Local Forecast"),
-          () => handleFetch(40.7128, -74.0060, "New York")
-        );
-      } else {
-        handleFetch(40.7128, -74.0060, "New York");
+      detectLocation();
+    }
+  }, [handleFetch, detectLocation]);
+
+  // Close suggestions when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (suggestionsRef.current && !suggestionsRef.current.contains(event.target as Node)) {
+        setSuggestions([]);
       }
     }
-  }, [handleFetch]);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const handleSearchInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -108,27 +136,42 @@ export default function WeatherDashboard() {
         </div>
         
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <div className="relative flex-1 md:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <div className="relative flex-1 md:w-72" ref={suggestionsRef}>
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input 
-              placeholder="Query intelligence node... (city)" 
-              className="pl-9 rounded-full bg-white dark:bg-card border-none shadow-sm focus-visible:ring-accent"
+              placeholder="Query city node..." 
+              className="pl-9 pr-10 rounded-full bg-white dark:bg-card border-none shadow-sm focus-visible:ring-accent h-11"
               value={searchQuery}
               onChange={handleSearchInput}
             />
+            <button 
+              onClick={detectLocation}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-primary hover:bg-primary/10 rounded-full transition-colors"
+              title="Detect my location"
+            >
+              <Navigation className="w-4 h-4" />
+            </button>
             {suggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 z-50 mt-2 bg-white dark:bg-card rounded-xl shadow-xl overflow-hidden border border-border">
+              <div className="absolute top-full left-0 right-0 z-[100] mt-2 bg-white dark:bg-card rounded-2xl shadow-2xl overflow-hidden border border-border animate-in fade-in slide-in-from-top-2 duration-200">
                 {suggestions.map((s: any) => (
                   <button
                     key={s.id}
-                    className="w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors text-sm border-b last:border-0"
+                    className="w-full text-left px-5 py-4 hover:bg-primary/5 transition-colors text-sm border-b border-border/50 last:border-0 group"
                     onClick={() => {
                       handleFetch(s.latitude, s.longitude, `${s.name}, ${s.country_code}`);
                       setSuggestions([]);
                       setSearchQuery('');
                     }}
                   >
-                    <span className="font-bold">{s.name}</span>, {s.admin1}, {s.country}
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="font-bold group-hover:text-primary transition-colors">{s.name}</span>
+                        <span className="text-muted-foreground ml-2 text-xs">
+                          {s.admin1 ? `${s.admin1}, ` : ''}{s.country}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity">Select Node</span>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -137,7 +180,7 @@ export default function WeatherDashboard() {
           <Button 
             variant="secondary" 
             size="sm" 
-            className="rounded-full shadow-sm font-bold min-w-[3.5rem] bg-white dark:bg-card hover:bg-accent hover:text-accent-foreground"
+            className="rounded-full shadow-sm font-bold min-w-[3.5rem] h-11 bg-white dark:bg-card hover:bg-accent hover:text-accent-foreground"
             onClick={() => setIsCelsius(!isCelsius)}
           >
             {isCelsius ? '°C' : '°F'}
@@ -145,16 +188,13 @@ export default function WeatherDashboard() {
           <Button 
             variant="ghost" 
             size="icon" 
-            className="rounded-full hover:bg-primary/10"
+            className="rounded-full hover:bg-primary/10 h-11 w-11"
             onClick={() => {
-              const saved = localStorage.getItem('lastWeather');
-              if (saved) {
-                const { lat, lon, name } = JSON.parse(saved);
-                handleFetch(lat, lon, name);
-              }
+              if (data) handleFetch(data.current.temp, data.current.humidity, data.locationName); // Trigger refresh
+              else detectLocation();
             }}
           >
-            <RefreshCcw className={cn("w-4 h-4 text-primary", loading && "animate-spin")} />
+            <RefreshCcw className={cn("w-5 h-5 text-primary", loading && "animate-spin")} />
           </Button>
           <SettingsDialog />
         </div>
@@ -163,10 +203,10 @@ export default function WeatherDashboard() {
       <main className="space-y-6">
         {loading && !data ? (
           <div className="space-y-6 animate-pulse">
-            <Skeleton className="h-[450px] w-full rounded-3xl" />
+            <Skeleton className="h-[450px] w-full rounded-[2.5rem]" />
             <div className="flex gap-4 overflow-hidden">
               {[...Array(6)].map((_, i) => (
-                <Skeleton key={i} className="h-32 w-24 flex-shrink-0 rounded-xl" />
+                <Skeleton key={i} className="h-32 w-24 flex-shrink-0 rounded-3xl" />
               ))}
             </div>
           </div>
@@ -174,7 +214,7 @@ export default function WeatherDashboard() {
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* AI Insight Banner */}
             { (aiInsight || insightLoading) && (
-              <Card className="bg-primary/5 border-primary/20 border-dashed mb-6 overflow-hidden backdrop-blur-md">
+              <Card className="bg-primary/5 border-primary/20 border-dashed mb-6 overflow-hidden backdrop-blur-md rounded-3xl">
                 <CardContent className="p-4 flex items-start gap-4">
                   <div className="bg-primary/20 p-2.5 rounded-xl mt-1 shadow-inner">
                     <Sparkles className="w-5 h-5 text-primary animate-pulse" />
