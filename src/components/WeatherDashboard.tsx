@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { WeatherIcon } from './WeatherIcon';
 import { BannerAd, InterstitialAd } from './AdPlaceholder';
+import { SettingsDialog } from './SettingsDialog';
 import { fetchWeather, searchCities, WeatherData, getWeatherCodeLabel } from '@/lib/weather-api';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -155,6 +156,7 @@ export default function WeatherDashboard() {
           >
             <RefreshCcw className={cn("w-4 h-4 text-primary", loading && "animate-spin")} />
           </Button>
+          <SettingsDialog />
         </div>
       </header>
 
