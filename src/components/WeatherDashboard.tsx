@@ -30,12 +30,16 @@ export default function WeatherDashboard() {
   const handleFetch = useCallback(async (lat: number, lon: number, name: string) => {
     setLoading(true);
     setError(false);
-    setAiInsight(null);
+    // Don't clear AI insight immediately to prevent layout jump if refreshing same location
     try {
       const weather = await fetchWeather(lat, lon, name);
       setData(weather);
       localStorage.setItem('lastWeather', JSON.stringify({ lat, lon, name }));
       
+      // Main weather is loaded, stop blocking the main UI
+      setLoading(false);
+
+      // Fetch AI summary in parallel without blocking main UI loading state
       setInsightLoading(true);
       try {
         const summary = await getWeatherSummary({
@@ -49,29 +53,43 @@ export default function WeatherDashboard() {
         });
         setAiInsight(summary);
       } catch (aiErr) {
-        setAiInsight("Satellite link active. Analyzing atmospheric variances...");
+        setAiInsight("Satellite link active. Atmospheric sensors are transmitting nominal data.");
+      } finally {
+        setInsightLoading(false);
       }
       
       if (Math.random() > 0.98) setShowInterstitial(true);
     } catch (err) {
+      console.error("Fetch error:", err);
       setError(true);
+      setLoading(false);
       toast({ 
         title: "Sync Error", 
         description: "Meteovault could not reach the atmospheric sensors.", 
         variant: "destructive" 
       });
-    } finally {
-      setLoading(false);
-      setInsightLoading(false);
     }
   }, [toast]);
 
   const detectLocation = useCallback(() => {
+    setLoading(true);
+    setError(false);
+
+    // Watchdog timer: If Geolocation doesn't respond in 5s, fallback to default
+    const watchdog = setTimeout(() => {
+      console.warn("Geolocation timed out. Falling back to default node.");
+      handleFetch(40.7128, -74.0060, "New York");
+    }, 5000);
+
     if (navigator.geolocation) {
-      setLoading(true);
       navigator.geolocation.getCurrentPosition(
-        (pos) => handleFetch(pos.coords.latitude, pos.coords.longitude, "Local Forecast"),
+        (pos) => {
+          clearTimeout(watchdog);
+          handleFetch(pos.coords.latitude, pos.coords.longitude, "Local Forecast");
+        },
         (error) => {
+          clearTimeout(watchdog);
+          console.warn("Geolocation error:", error);
           toast({
             title: "Geolocation Denied",
             description: "Defaulting to New York node. Please enable location for local sync.",
@@ -79,9 +97,10 @@ export default function WeatherDashboard() {
           });
           handleFetch(40.7128, -74.0060, "New York");
         },
-        { timeout: 10000 }
+        { timeout: 8000, enableHighAccuracy: false }
       );
     } else {
+      clearTimeout(watchdog);
       handleFetch(40.7128, -74.0060, "New York");
     }
   }, [handleFetch, toast]);
@@ -98,7 +117,7 @@ export default function WeatherDashboard() {
     } else {
       detectLocation();
     }
-  }, [handleFetch, detectLocation]);
+  }, []); // Only run once on mount
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
