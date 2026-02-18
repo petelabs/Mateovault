@@ -18,7 +18,7 @@ export default function WeatherDashboard() {
   });
   const [isSearching, setIsSearching] = useState(false);
 
-  // Auto-detect location on first load
+  // Auto-detect location on first load with fail-safe fallback
   useEffect(() => {
     handleDetectLocation();
   }, []);
@@ -33,7 +33,15 @@ export default function WeatherDashboard() {
             name: 'Local Node'
           });
         },
-        (error) => console.log('Geolocation error:', error),
+        (error) => {
+          console.log('Geolocation error:', error);
+          // Default to a verified hub if detection fails
+          setCurrentLocation({
+            lat: -13.25,
+            lon: 34.30,
+            name: 'Malawi'
+          });
+        },
         { timeout: 5000 }
       );
     }
@@ -43,8 +51,12 @@ export default function WeatherDashboard() {
     setSearchQuery(query);
     if (query.length > 2) {
       setIsSearching(true);
-      const results = await searchCities(query);
-      setSearchResults(results);
+      try {
+        const results = await searchCities(query);
+        setSearchResults(results);
+      } catch (err) {
+        console.error("Search failed:", err);
+      }
     } else {
       setSearchResults([]);
       setIsSearching(false);
@@ -60,6 +72,12 @@ export default function WeatherDashboard() {
     setSearchQuery('');
     setSearchResults([]);
     setIsSearching(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && searchResults.length > 0) {
+      selectLocation(searchResults[0]);
+    }
   };
 
   return (
@@ -112,10 +130,12 @@ export default function WeatherDashboard() {
             placeholder="Initialize Search Protocol..."
             value={searchQuery}
             onChange={(e) => handleSearch(e.target.value)}
+            onKeyDown={handleKeyDown}
           />
           <button 
             onClick={handleDetectLocation}
             className="absolute inset-y-0 right-3 flex items-center text-muted-foreground hover:text-primary transition-colors"
+            title="Locate Node"
           >
             <Navigation className="w-4 h-4" />
           </button>
@@ -125,7 +145,7 @@ export default function WeatherDashboard() {
           <div className="absolute top-full left-0 right-0 mt-2 bg-card border border-primary/20 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
             {searchResults.map((city) => (
               <button
-                key={`${city.latitude}-${city.longitude}`}
+                key={`${city.latitude}-${city.longitude}-${city.id || Math.random()}`}
                 onClick={() => selectLocation(city)}
                 className="w-full p-4 text-left hover:bg-primary/5 flex items-center justify-between group border-b border-primary/5 last:border-0"
               >
