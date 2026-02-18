@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, Sparkles, ShieldCheck, Eye, SunMedium, Navigation, AlertCircle } from 'lucide-react';
+import { Search, MapPin, Wind, Droplets, Sunrise, Sunset, RefreshCcw, ShieldCheck, Eye, SunMedium, Navigation, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,6 @@ import { fetchWeather, searchCities, WeatherData, getWeatherCodeLabel } from '@/
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getWeatherSummary } from '@/ai/flows/weather-summary-flow';
 
 export default function WeatherDashboard() {
   const [data, setData] = useState<WeatherData | null>(null);
@@ -22,42 +21,19 @@ export default function WeatherDashboard() {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [isCelsius, setIsCelsius] = useState(true);
   const [showInterstitial, setShowInterstitial] = useState(false);
-  const [aiInsight, setAiInsight] = useState<string | null>(null);
-  const [insightLoading, setInsightLoading] = useState(false);
   const { toast } = useToast();
   const suggestionsRef = useRef<HTMLDivElement>(null);
 
   const handleFetch = useCallback(async (lat: number, lon: number, name: string) => {
     setLoading(true);
     setError(false);
-    // Don't clear AI insight immediately to prevent layout jump if refreshing same location
     try {
       const weather = await fetchWeather(lat, lon, name);
       setData(weather);
       localStorage.setItem('lastWeather', JSON.stringify({ lat, lon, name }));
-      
-      // Main weather is loaded, stop blocking the main UI
       setLoading(false);
-
-      // Fetch AI summary in parallel without blocking main UI loading state
-      setInsightLoading(true);
-      try {
-        const summary = await getWeatherSummary({
-          temp: weather.current.temp,
-          condition: getWeatherCodeLabel(weather.current.weatherCode),
-          location: name,
-          humidity: weather.current.humidity,
-          windSpeed: weather.current.windSpeed,
-          uvIndex: weather.current.uvIndex,
-          visibility: weather.current.visibility
-        });
-        setAiInsight(summary);
-      } catch (aiErr) {
-        setAiInsight("Satellite link active. Atmospheric sensors are transmitting nominal data.");
-      } finally {
-        setInsightLoading(false);
-      }
       
+      // Rare surprise interstitial protocol
       if (Math.random() > 0.98) setShowInterstitial(true);
     } catch (err) {
       console.error("Fetch error:", err);
@@ -65,7 +41,7 @@ export default function WeatherDashboard() {
       setLoading(false);
       toast({ 
         title: "Sync Error", 
-        description: "Meteovault could not reach the atmospheric sensors.", 
+        description: "Meteovault could not reach the atmospheric sensors. Check your connection.", 
         variant: "destructive" 
       });
     }
@@ -75,11 +51,11 @@ export default function WeatherDashboard() {
     setLoading(true);
     setError(false);
 
-    // Watchdog timer: If Geolocation doesn't respond in 5s, fallback to default
+    // Watchdog timer: If Geolocation doesn't respond in 4s, fallback to default node
     const watchdog = setTimeout(() => {
-      console.warn("Geolocation timed out. Falling back to default node.");
+      console.warn("Geolocation timeout. Defaulting to New York node.");
       handleFetch(40.7128, -74.0060, "New York");
-    }, 5000);
+    }, 4000);
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -89,15 +65,15 @@ export default function WeatherDashboard() {
         },
         (error) => {
           clearTimeout(watchdog);
-          console.warn("Geolocation error:", error);
+          console.warn("Geolocation denied:", error);
           toast({
-            title: "Geolocation Denied",
-            description: "Defaulting to New York node. Please enable location for local sync.",
+            title: "Geolocation Sync Failed",
+            description: "Defaulting to New York node. Enable location for local intelligence.",
             variant: "destructive"
           });
           handleFetch(40.7128, -74.0060, "New York");
         },
-        { timeout: 8000, enableHighAccuracy: false }
+        { timeout: 6000, enableHighAccuracy: false }
       );
     } else {
       clearTimeout(watchdog);
@@ -117,7 +93,7 @@ export default function WeatherDashboard() {
     } else {
       detectLocation();
     }
-  }, []); // Only run once on mount
+  }, []);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -239,36 +215,11 @@ export default function WeatherDashboard() {
           <Card className="rounded-[2.5rem] p-12 text-center flex flex-col items-center gap-4 bg-destructive/5 border-destructive/20">
             <AlertCircle className="w-16 h-16 text-destructive opacity-50" />
             <h2 className="text-2xl font-bold font-headline">Atmospheric Sensor Disconnect</h2>
-            <p className="text-muted-foreground max-w-sm">Meteovault failed to establish a secure link with the global weather grid. Please verify your connection or try again.</p>
+            <p className="text-muted-foreground max-w-sm">Meteovault failed to establish a secure link with the global weather grid. Verify your connection or try again.</p>
             <Button onClick={detectLocation} className="rounded-full px-8">Re-establish Link</Button>
           </Card>
         ) : data && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-            {/* AI Insight Banner */}
-            { (aiInsight || insightLoading) && (
-              <Card className="bg-primary/5 border-primary/20 border-dashed mb-6 overflow-hidden backdrop-blur-md rounded-3xl">
-                <CardContent className="p-4 flex items-start gap-4">
-                  <div className="bg-primary/20 p-2.5 rounded-xl mt-1 shadow-inner">
-                    <Sparkles className="w-5 h-5 text-primary animate-pulse" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <p className="text-[10px] uppercase tracking-[0.2em] text-primary font-bold">Meteorological Insight Feed</p>
-                      <div className="h-1 w-1 bg-primary rounded-full animate-ping" />
-                    </div>
-                    {insightLoading ? (
-                      <div className="space-y-2">
-                        <Skeleton className="h-4 w-full opacity-50" />
-                        <Skeleton className="h-4 w-2/3 opacity-50" />
-                      </div>
-                    ) : (
-                      <p className="text-sm font-semibold leading-relaxed tracking-tight text-foreground/90 italic">"{aiInsight}"</p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
             {/* Main Weather Card */}
             <Card className="overflow-hidden border-none shadow-2xl relative bg-card/90 backdrop-blur-xl rounded-[2.5rem]">
               <div className={cn(
@@ -287,7 +238,7 @@ export default function WeatherDashboard() {
                     <WeatherIcon code={data.current.weatherCode} className="w-32 h-32 text-primary drop-shadow-2xl group-hover:rotate-6 transition-transform" />
                   </div>
                   <div className="text-left md:text-center">
-                    <h2 className="text-[9rem] font-bold font-headline mb-0 leading-none tracking-tighter text-foreground drop-shadow-sm">
+                    <h2 className="text-[8rem] font-bold font-headline mb-0 leading-none tracking-tighter text-foreground drop-shadow-sm">
                       {convertTemp(data.current.temp)}
                     </h2>
                     <p className="text-3xl text-primary capitalize font-bold tracking-tight mt-[-0.5rem]">
